@@ -1,0 +1,21 @@
+name: Move audio asset
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  move-audio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Move clave_ali.mp3 to res/raw
+        run: |
+          mkdir -p android-alarm-wrapper/app/src/main/res/raw
+          git mv android-alarm-wrapper/app/src/main/clave_ali.mp3 android-alarm-wrapper/app/src/main/res/raw/clave_ali.mp3
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Move clave_ali.mp3 to res/raw"
+          git push
