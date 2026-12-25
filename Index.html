@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#090d16" />
+  <title>Mi Rutina Configurable</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --panel: #111827;
+      --panel-2: #172033;
+      --text: #f3f6fb;
+      --muted: #94a3b8;
+      --line: rgba(148, 163, 184, 0.16);
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --planb: #a855f7;
+      --danger: #ef4444;
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      background: radial-gradient(circle at top, #13203a 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      padding-bottom: 96px;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(14px);
+      background: rgba(9, 13, 22, 0.86);
+      border-bottom: 1px solid var(--line);
+      padding: 14px 16px;
+    }
+
+    .top-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      max-width: 780px;
+      margin: 0 auto;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      letter-spacing: -0.02em;
+    }
+
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .clock-box {
+      text-align: right;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      padding: 8px 12px;
+      border-radius: 12px;
+      min-width: 112px;
+    }
+
+    .clock-time { font-weight: 700; font-size: 1rem; font-variant-numeric: tabular-nums; }
+    .clock-date { font-size: 0.72rem; color: var(--muted); }
+
+    main {
+      max-width: 780px;
+      margin: 16px auto 0;
+      padding: 0 14px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 14px;
+    }
+
+    .now-banner {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.16), rgba(168, 85, 247, 0.12));
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+
+    .now-title { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); font-weight: 700; }
+    .now-block { font-size: 1.2rem; font-weight: 700; }
+    .now-sub { font-size: 0.88rem; color: var(--muted); }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .stat {
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 10px 8px;
+      text-align: center;
+    }
+
+    .stat strong { display: block; font-size: 1.15rem; }
+    .stat span { font-size: 0.72rem; color: var(--muted); }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    button, .btn {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 9px 12px;
+      border-radius: 11px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.08s ease, opacity 0.15s ease, border-color 0.15s ease;
+    }
+
+    button:active { transform: scale(0.98); }
+    .btn-accent { background: rgba(56, 189, 248, 0.18); border-color: rgba(56, 189, 248, 0.45); color: #bae6fd; }
+    .btn-ok { background: rgba(34, 197, 94, 0.18); border-color: rgba(34, 197, 94, 0.45); color: #bbf7d0; }
+    .btn-warn { background: rgba(245, 158, 11, 0.18); border-color: rgba(245, 158, 11, 0.45); color: #fde68a; }
+    .btn-planb { background: rgba(168, 85, 247, 0.18); border-color: rgba(168, 85, 247, 0.45); color: #e9d5ff; }
+    .btn-danger { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.4); color: #fecaca; }
+
+    .blocks { display: grid; gap: 10px; }
+
+    .block {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .block.active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+
+    .block.done { opacity: 0.72; border-color: rgba(34, 197, 94, 0.45); }
+    .block.snoozed { border-color: rgba(245, 158, 11, 0.55); }
+    .block.planb { border-color: rgba(168, 85, 247, 0.6); }
+
+    .block-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .time-pill {
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .block-title { margin: 0; font-size: 1rem; }
+    .block-desc { margin: 4px 0 0; font-size: 0.85rem; color: var(--muted); }
+
+    .badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 8px;
+      margin-top: 6px;
+    }
+
+    .b-pending { background: rgba(148, 163, 184, 0.14); color: #cbd5e1; }
+    .b-done { background: rgba(34, 197, 94, 0.2); color: #86efac; }
+    .b-snoozed { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+    .b-planb { background: rgba(168, 85, 247, 0.22); color: #d8b4fe; }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .actions button { padding: 7px 10px; font-size: 0.8rem; }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: 100%;
+      max-width: 480px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 18px;
+      display: grid;
+      gap: 12px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+
+    label { display: grid; gap: 5px; font-size: 0.82rem; color: var(--muted); }
+    input, textarea, select {
+      width: 100%;
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px;
+      font-size: 0.92rem;
+      font-family: inherit;
+    }
+
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(120%);
+      background: #0f172a;
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      z-index: 80;
+      transition: transform 0.25s ease;
+      max-width: 92vw;
+      text-align: center;
+    }
+
+    .toast.show { transform: translateX(-50%) translateY(0); }
+
+    @media (max-width: 560px) {
+      .stats { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="top-row">
+      <div class="brand">
+        <h1 id="appTitle">Mi Rutina Diaria</h1>
+        <p id="appSubtitle">Configurable · Alertas · Plan B en campo</p>
+      </div>
+      <div class="clock-box">
+        <div class="clock-time" id="clockTime">--:--:--</div>
+        <div class="clock-date" id="clockDate">---</div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="card now-banner">
+      <div class="now-title">Bloque activo / siguiente</div>
+      <div class="now-block" id="nowBlock">Cargando...</div>
+      <div class="now-sub" id="nowSub">Permite sonido y notificaciones para avisos puntuales.</div>
+      <div class="toolbar">
+        <button class="btn-accent" id="btnNotify">Activar alertas y sonido</button>
+        <button class="btn-ok" id="btnAdd">+ Nuevo bloque</button>
+        <button id="btnConfig">Configurar app</button>
+      </div>
+    </section>
+
+    <section class="stats">
+      <div class="stat"><strong id="stTotal">0</strong><span>Bloques</span></div>
+      <div class="stat"><strong id="stDone">0</strong><span>Hechos</span></div>
+      <div class="stat"><strong id="stSnoozed">0</strong><span>Pospuestos</span></div>
+      <div class="stat"><strong id="stPlanB">0</strong><span>Plan B</span></div>
+    </section>
+
+    <section class="toolbar">
+      <button id="btnResetDay">Reiniciar día</button>
+      <button id="btnExport">Exportar JSON</button>
+      <button id="btnImport">Importar JSON</button>
+      <button class="btn-danger" id="btnRestoreDefault">Restaurar rutina base</button>
+    </section>
+
+    <section class="blocks" id="blocksList"></section>
+  </main>
+
+  <!-- Modal Editar / Crear Bloque -->
+  <div class="modal-backdrop" id="blockModal">
+    <div class="modal">
+      <h3 id="modalTitle" style="margin:0;">Nuevo bloque</h3>
+      <form id="blockForm" style="display:grid; gap:10px;">
+        <input type="hidden" id="blockId" />
+        <div class="row-2">
+          <label>Inicio <input type="time" id="blockStart" required /></label>
+          <label>Fin <input type="time" id="blockEnd" required /></label>
+        </div>
+        <label>Título <input type="text" id="blockTitle" placeholder="Ej. Medicamento Toma 1" required /></label>
+        <label>Descripción <textarea id="blockDesc" rows="2" placeholder="Detalles del bloque"></textarea></label>
+        <label>Plan B (si sales a campo) <input type="text" id="blockPlanB" placeholder="Ej. Revisar pendientes rápido en WhatsApp" /></label>
+        <label>Prioridad
+          <select id="blockPriority">
+            <option value="normal">Normal</option>
+            <option value="alta">Alta (Medicamento / Alarma)</option>
+          </select>
+        </label>
+        <div class="toolbar" style="justify-content:flex-end;">
+          <button type="button" id="closeBlockModal">Cancelar</button>
+          <button type="submit" class="btn-ok">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Config App / Import -->
+  <div class="modal-backdrop" id="configModal">
+    <div class="modal">
+      <h3 style="margin:0;">Configuración general</h3>
+      <label>Nombre de la app <input type="text" id="cfgTitle" /></label>
+      <label>Subtítulo <input type="text" id="cfgSubtitle" /></label>
+      <label>JSON de rutina (exportar / importar)
+        <textarea id="cfgJson" rows="7"></textarea>
+      </label>
+      <div class="toolbar" style="justify-content:space-between;">
+        <button type="button" class="btn-accent" id="applyJsonBtn">Aplicar JSON</button>
+        <div style="display:flex; gap:8px;">
+          <button type="button" id="closeConfigModal">Cerrar</button>
+          <button type="button" class="btn-ok" id="saveCfgBtn">Guardar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const STORAGE_KEY = 'mi_rutina_configurable_v1';
+
+    const DEFAULT_DATA = {
+      title: 'Mi Rutina Diaria',
+      subtitle: 'Configurable · Alertas · Plan B en campo',
+      lastResetDate: todayKey(),
+      blocks: [
+        { id: 'b1', start: '06:00', end: '06:15', title: 'Medicamento (Toma 1)', desc: 'Alarma fija de alta prioridad. Volver a descansar si toca.', planB: 'Llevar pastillero en el bolsillo si saliste temprano.', priority: 'alta', status: 'pending', snoozeUntil: null },
+        { id: 'b2', start: '07:00', end: '07:15', title: 'Medicamento (Toma 2)', desc: 'Segunda toma programada.', planB: 'Alarma de respaldo en teléfono.', priority: 'alta', status: 'pending', snoozeUntil: null },
+        { id: 'b3', start: '08:00', end: '08:15', title: 'Medicamento (Toma 3) y Despertar', desc: 'Hora máxima para levantarse. Sin revisar el teléfono.', planB: 'Levantarme directo si hay servicio urgente.', priority: 'alta', status: 'pending', snoozeUntil: null },
+        { id: 'b4', start: '08:15', end: '09:30', title: 'Orden matutino e higiene', desc: 'Acomodar cuarto, lavarse los dientes y tolerancia para trastes.', planB: 'Tender cama y recoger lo esencial en 5 min.', priority: 'normal', status: 'pending', snoozeUntil: null },
+        { id: 'b5', start: '09:30', end: '10:30', title: 'Desayuno y baño', desc: 'Desayunar tranquilo y bañarse.', planB: 'Desayuno rápido para ruta.', priority: 'normal', status: 'pending', snoozeUntil: null },
+        { id: 'b6', start: '10:30', end: '11:00', title: 'Puertas Automáticas', desc: 'Revisar pendientes, cotizaciones y llamadas.', planB: 'Ejecución en campo / cobros y seguimiento.', priority: 'alta', status: 'pending', snoozeUntil: null },
+        { id: 'b7', start: '11:00', end: '12:00', title: 'Descanso', desc: 'Pausa libre para recargar.', planB: 'Hidratación y pausa entre traslados.', priority: 'normal', status: 'pending', snoozeUntil: null },
+        { id: 'b8', start: '12:00', end: '13:00', title: 'Página del cotizador', desc: 'Publicar, responder mensajes y dar seguimiento.', planB: 'Mandar 2 cotizaciones por WhatsApp desde el cel.', priority: 'normal', status: 'pending', snoozeUntil: null },
+        { id: 'b9', start: '13:00', end: '14:00', title: 'Mente y ejercicio en casa', desc: '10 min meditar, 10 min leer y 40 min ejercicio.', planB: 'Estiramientos o 15 min de caminata al regresar.', priority: 'normal', status: 'pending', snoozeUntil: null },
+        { id: 'b10', start: '14:00', end: '15:00', title: 'Pausa / Transición', desc: 'Tiempo libre antes de la tarde.', planB: 'Descanso corto.', priority: 'normal', status: 'pending', snoozeUntil: null },
+        { id: 'b11', start: '15:00', end: '16:00', title: 'YouTube automatizado (IA)', desc: 'Estudiar, generar y avanzar en videos automatizados.', planB: 'Guardar 1 idea de guion en notas.', priority: 'normal', status: 'pending', snoozeUntil: null },
+        { id: 'b12', start: '16:00', end: '18:00', title: 'Comida tranquila', desc: 'Preparar y comer sin prisas.', planB: 'Comida fuera / colación balanceada.', priority: 'normal', status: 'pending', snoozeUntil: null },
+        { id: 'b13', start: '18:00', end: '19:00', title: 'Creatividad: Música', desc: 'Escribir letras, practicar o avanzar en FL Studio.', planB: 'Grabar nota de voz con melodía o verso.', priority: 'normal', status: 'pending', snoozeUntil: null },
+        { id: 'b14', start: '19:00', end: '20:00', title: 'Descanso, familia o auto/casa', desc: 'Convivir, bici/paseo, lavar trastes o revisar auto.', planB: 'Revisar pendientes rápidos de casa.', priority: 'normal', status: 'pending', snoozeUntil: null },
+        { id: 'b15', start: '20:00', end: '21:30', title: 'Creación de contenido propio', desc: 'Editar y subir videos a YouTube / Facebook.', planB: 'Subir 1 clip corto ya listo.', priority: 'normal', status: 'pending', snoozeUntil: null },
+        { id: 'b16', start: '21:30', end: '23:59', title: 'Cena y cierre del día', desc: 'Cenar, lavarse los dientes y preparar descanso.', planB: 'Cierre ligero y dormir a tiempo.', priority: 'normal', status: 'pending', snoozeUntil: null }
+      ]
+    };
+
+    let state = loadState();
+    const alertedKeys = new Set();
+
+    function todayKey() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(DEFAULT_DATA);
+        const parsed = JSON.parse(raw);
+        const merged = { ...structuredClone(DEFAULT_DATA), ...parsed };
+        if (merged.lastResetDate !== todayKey()) {
+          merged.lastResetDate = todayKey();
+          merged.blocks = merged.blocks.map(b => ({ ...b, status: 'pending', snoozeUntil: null }));
+        }
+        return merged;
+      } catch {
+        return structuredClone(DEFAULT_DATA);
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    function playBeep(high = false) {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = high ? 880 : 660;
+        gain.gain.value = 0.14;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        setTimeout(() => { osc.stop(); ctx.close(); }, high ? 500 : 280);
+      } catch {}
+    }
+
+    async function requestAlerts() {
+      playBeep(true);
+      if ('Notification' in window && Notification.permission === 'default') {
+        const res = await Notification.requestPermission();
+        showToast(res === 'granted' ? 'Alertas activadas' : 'Sonido activo (notificaciones bloqueadas)');
+      } else {
+        showToast('Sonido de prueba reproducido');
+      }
+    }
+
+    function triggerAlert(block, reason = 'Toca iniciar') {
+      playBeep(block.priority === 'alta');
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification(`${block.start} · ${block.title}`, { body: `${reason} — Plan B: ${block.planB || 'Ajustar según campo'}` });
+      }
+      showToast(`Alerta: ${block.title} (${reason})`);
+    }
+
+    function toMin(hhmm) {
+      const [h, m] = hhmm.split(':').map(Number);
+      return h * 60 + m;
+    }
+
+    function render() {
+      document.getElementById('appTitle').textContent = state.title || 'Mi Rutina Diaria';
+      document.getElementById('appSubtitle').textContent = state.subtitle || '';
+
+      const blocks = [...state.blocks].sort((a, b) => toMin(a.start) - toMin(b.start));
+      const now = new Date();
+      const nowMin = now.getHours() * 60 + now.getMinutes();
+
+      const listEl = document.getElementById('blocksList');
+      listEl.innerHTML = '';
+
+      let currentOrNext = null;
+
+      blocks.forEach(b => {
+        const startM = toMin(b.start);
+        const endM = toMin(b.end);
+        const isActive = nowMin >= startM && nowMin <= endM;
+        if (isActive && !currentOrNext) currentOrNext = b;
+        if (!currentOrNext && startM > nowMin && b.status === 'pending') currentOrNext = b;
+
+        const snoozeText = b.snoozeUntil ? ` · Pospuesto hasta ${new Date(b.snoozeUntil).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}` : '';
+        const badgeMap = {
+          pending: ['Pendiente', 'b-pending'],
+          done: ['Hecho', 'b-done'],
+          snoozed: ['Pospuesto', 'b-snoozed'],
+          planb: ['Plan B (Campo)', 'b-planb']
+        };
+        const [label, cls] = badgeMap[b.status] || badgeMap.pending;
+
+        const card = document.createElement('article');
+        card.className = `block ${isActive ? 'active' : ''} ${b.status}`;
+        card.innerHTML = `
+          <div class="block-head">
+            <div>
+              <h3 class="block-title">${escapeHtml(b.title)} ${b.priority === 'alta' ? '🔔' : ''}</h3>
+              <p class="block-desc">${escapeHtml(b.desc || '')}</p>
+              ${b.planB ? `<p class="block-desc" style="color:#d8b4fe;">Plan B: ${escapeHtml(b.planB)}</p>` : ''}
+              <span class="badge ${cls}">${label}${snoozeText}</span>
+            </div>
+            <span class="time-pill">${b.start} – ${b.end}</span>
+          </div>
+          <div class="actions">
+            <button class="btn-ok" data-act="done" data-id="${b.id}">Hecho</button>
+            <button class="btn-warn" data-act="snooze10" data-id="${b.id}">+10 min</button>
+            <button class="btn-warn" data-act="snooze15" data-id="${b.id}">+15 min</button>
+            <button class="btn-planb" data-act="planb" data-id="${b.id}">Sustituir (Plan B)</button>
+            <button data-act="edit" data-id="${b.id}">Editar</button>
+            <button class="btn-danger" data-act="del" data-id="${b.id}">Borrar</button>
+          </div>
+        `;
+        listEl.appendChild(card);
+      });
+
+      const doneCount = blocks.filter(b => b.status === 'done').length;
+      const snoozeCount = blocks.filter(b => b.status === 'snoozed').length;
+      const planBCount = blocks.filter(b => b.status === 'planb').length;
+
+      document.getElementById('stTotal').textContent = blocks.length;
+      document.getElementById('stDone').textContent = doneCount;
+      document.getElementById('stSnoozed').textContent = snoozeCount;
+      document.getElementById('stPlanB').textContent = planBCount;
+
+      const nowBlockEl = document.getElementById('nowBlock');
+      const nowSubEl = document.getElementById('nowSub');
+      if (currentOrNext) {
+        nowBlockEl.textContent = `${currentOrNext.start} – ${currentOrNext.end} · ${currentOrNext.title}`;
+        nowSubEl.textContent = currentOrNext.planB ? `Plan B: ${currentOrNext.planB}` : (currentOrNext.desc || '');
+      } else {
+        nowBlockEl.textContent = 'Todos los bloques del día atendidos';
+        nowSubEl.textContent = 'Puedes reiniciar el día o agregar un bloque extra.';
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    function tick() {
+      const now = new Date();
+      document.getElementById('clockTime').textContent = now.toLocaleTimeString('es-MX', { hour12: false });
+      document.getElementById('clockDate').textContent = now.toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' });
+
+      const hhmm = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+      const dayK = todayKey();
+
+      state.blocks.forEach(b => {
+        if (b.start === hhmm && b.status === 'pending') {
+          const key = `${dayK}-${b.id}-${hhmm}`;
+          if (!alertedKeys.has(key)) {
+            alertedKeys.add(key);
+            triggerAlert(b, 'Hora programada');
+          }
+        }
+        if (b.snoozeUntil && now.getTime() >= b.snoozeUntil && b.status === 'snoozed') {
+          b.snoozeUntil = null;
+          b.status = 'pending';
+          saveState();
+          triggerAlert(b, 'Fin de posposición');
+          render();
+        }
+      });
+    }
+
+    document.getElementById('blocksList').addEventListener('click', e => {
+      const btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      const { act, id } = btn.dataset;
+      const block = state.blocks.find(b => b.id === id);
+      if (!block) return;
+
+      if (act === 'done') { block.status = 'done'; block.snoozeUntil = null; }
+      if (act === 'planb') { block.status = 'planb'; block.snoozeUntil = null; }
+      if (act === 'snooze10' || act === 'snooze15') {
+        const mins = act === 'snooze10' ? 10 : 15;
+        block.status = 'snoozed';
+        block.snoozeUntil = Date.now() + mins * 60000;
+        showToast(`Pospuesto ${mins} min`);
+      }
+      if (act === 'edit') { openBlockModal(block); return; }
+      if (act === 'del') { state.blocks = state.blocks.filter(b => b.id !== id); }
+
+      saveState();
+      render();
+    });
+
+    const blockModal = document.getElementById('blockModal');
+    function openBlockModal(block = null) {
+      document.getElementById('modalTitle').textContent = block ? 'Editar bloque' : 'Nuevo bloque';
+      document.getElementById('blockId').value = block ? block.id : '';
+      document.getElementById('blockStart').value = block ? block.start : '09:00';
+      document.getElementById('blockEnd').value = block ? block.end : '10:00';
+      document.getElementById('blockTitle').value = block ? block.title : '';
+      document.getElementById('blockDesc').value = block ? (block.desc || '') : '';
+      document.getElementById('blockPlanB').value = block ? (block.planB || '') : '';
+      document.getElementById('blockPriority').value = block ? (block.priority || 'normal') : 'normal';
+      blockModal.classList.add('open');
+    }
+
+    document.getElementById('btnAdd').onclick = () => openBlockModal();
+    document.getElementById('closeBlockModal').onclick = () => blockModal.classList.remove('open');
+
+    document.getElementById('blockForm').onsubmit = e => {
+      e.preventDefault();
+      const id = document.getElementById('blockId').value;
+      const payload = {
+        id: id || 'b_' + Date.now(),
+        start: document.getElementById('blockStart').value,
+        end: document.getElementById('blockEnd').value,
+        title: document.getElementById('blockTitle').value.trim(),
+        desc: document.getElementById('blockDesc').value.trim(),
+        planB: document.getElementById('blockPlanB').value.trim(),
+        priority: document.getElementById('blockPriority').value,
+        status: 'pending',
+        snoozeUntil: null
+      };
+      if (id) {
+        const idx = state.blocks.findIndex(b => b.id === id);
+        if (idx !== -1) state.blocks[idx] = { ...state.blocks[idx], ...payload, status: state.blocks[idx].status };
+      } else {
+        state.blocks.push(payload);
+      }
+      saveState();
+      blockModal.classList.remove('open');
+      render();
+      showToast('Bloque guardado');
+    };
+
+    const configModal = document.getElementById('configModal');
+    function openConfigModal() {
+      document.getElementById('cfgTitle').value = state.title;
+      document.getElementById('cfgSubtitle').value = state.subtitle;
+      document.getElementById('cfgJson').value = JSON.stringify(state, null, 2);
+      configModal.classList.add('open');
+    }
+
+    document.getElementById('btnConfig').onclick = openConfigModal;
+    document.getElementById('btnExport').onclick = () => { openConfigModal(); navigator.clipboard?.writeText(JSON.stringify(state, null, 2)); showToast('JSON copiado'); };
+    document.getElementById('btnImport').onclick = openConfigModal;
+    document.getElementById('closeConfigModal').onclick = () => configModal.classList.remove('open');
+
+    document.getElementById('saveCfgBtn').onclick = () => {
+      state.title = document.getElementById('cfgTitle').value.trim() || 'Mi Rutina Diaria';
+      state.subtitle = document.getElementById('cfgSubtitle').value.trim();
+      saveState();
+      configModal.classList.remove('open');
+      render();
+      showToast('Configuración guardada');
+    };
+
+    document.getElementById('applyJsonBtn').onclick = () => {
+      try {
+        const parsed = JSON.parse(document.getElementById('cfgJson').value);
+        if (!Array.isArray(parsed.blocks)) throw new Error('Formato inválido');
+        state = { ...state, ...parsed, lastResetDate: todayKey() };
+        saveState();
+        configModal.classList.remove('open');
+        render();
+        showToast('JSON aplicado');
+      } catch {
+        showToast('JSON no válido');
+      }
+    };
+
+    document.getElementById('btnResetDay').onclick = () => {
+      state.blocks = state.blocks.map(b => ({ ...b, status: 'pending', snoozeUntil: null }));
+      state.lastResetDate = todayKey();
+      saveState();
+      render();
+      showToast('Día reiniciado');
+    };
+
+    document.getElementById('btnRestoreDefault').onclick = () => {
+      state = structuredClone(DEFAULT_DATA);
+      saveState();
+      render();
+      showToast('Rutina base restaurada');
+    };
+
+    document.getElementById('btnNotify').onclick = requestAlerts;
+
+    render();
+    tick();
+    setInterval(tick, 1000);
+  </script>
+</body>
+</html>
