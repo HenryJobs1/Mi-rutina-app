@@ -139,7 +139,8 @@
       transition: transform 0.08s ease, opacity 0.15s ease, border-color 0.15s ease;
     }
 
-    button:active { transform: scale(0.98); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button:active:not(:disabled) { transform: scale(0.98); }
     .btn-accent { background: rgba(56, 189, 248, 0.18); border-color: rgba(56, 189, 248, 0.45); color: #bae6fd; }
     .btn-ok { background: rgba(34, 197, 94, 0.18); border-color: rgba(34, 197, 94, 0.45); color: #bbf7d0; }
     .btn-warn { background: rgba(245, 158, 11, 0.18); border-color: rgba(245, 158, 11, 0.45); color: #fde68a; }
@@ -161,6 +162,11 @@
     .block.active {
       border-color: var(--accent);
       box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+
+    .block.ringing {
+      border-color: var(--danger);
+      box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.45);
     }
 
     .block.done { opacity: 0.72; border-color: rgba(34, 197, 94, 0.45); }
@@ -201,6 +207,7 @@
     .b-done { background: rgba(34, 197, 94, 0.2); color: #86efac; }
     .b-snoozed { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
     .b-planb { background: rgba(168, 85, 247, 0.22); color: #d8b4fe; }
+    .b-ringing { background: rgba(239, 68, 68, 0.25); color: #fca5a5; }
 
     .actions {
       display: flex;
@@ -213,7 +220,7 @@
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(2, 6, 23, 0.78);
+      background: rgba(2, 6, 23, 0.82);
       display: none;
       align-items: center;
       justify-content: center;
@@ -222,6 +229,7 @@
     }
 
     .modal-backdrop.open { display: flex; }
+    .alarm-backdrop { z-index: 90; }
 
     .modal {
       width: 100%;
@@ -236,8 +244,20 @@
       overflow-y: auto;
     }
 
+    .alarm-modal {
+      border-color: rgba(239, 68, 68, 0.65);
+      box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.25);
+    }
+
+    .alarm-timer {
+      font-size: 0.9rem;
+      color: #fca5a5;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
     label { display: grid; gap: 5px; font-size: 0.82rem; color: var(--muted); }
-        input, textarea, select {
+    input, textarea, select {
       width: 100%;
       background: var(--panel-2);
       border: 1px solid var(--line);
@@ -296,7 +316,6 @@
       <div class="toolbar">
         <button class="btn-accent" id="btnNotify">Activar alertas y sonido</button>
         <button class="btn-ok" id="btnAdd">+ Nuevo bloque</button>
-        <button class="btn-alarm" id="btnOpenAllAlarms">Abrir alarmas de hoy</button>
         <button id="btnConfig">Configurar app</button>
       </div>
     </section>
@@ -318,6 +337,22 @@
     <section class="blocks" id="blocksList"></section>
   </main>
 
+  <!-- Modal Alarma Activa (bip-bip insistente, mínimo 30s antes de silenciar) -->
+  <div class="modal-backdrop alarm-backdrop" id="alarmModal">
+    <div class="modal alarm-modal">
+      <div class="now-title" style="color:#fca5a5;">Alarma de bloque activa</div>
+      <h3 id="alarmTitle" style="margin:0; font-size:1.2rem;">Bloque</h3>
+      <div class="muted" id="alarmMeta">00:00 – 00:00</div>
+      <div class="alarm-timer" id="alarmTimer">Bloqueo de silencio: 30s · Corte automático: 120s</div>
+      <p class="block-desc" id="alarmPlanB" style="color:#d8b4fe;"></p>
+      <div class="toolbar" style="margin-top:4px;">
+        <button class="btn-ok" id="alarmDoneBtn">Marcar Hecho</button>
+        <button class="btn-warn" id="alarmSnooze10Btn">+10 min</button>
+        <button class="btn-danger" id="alarmMuteBtn" disabled>Silenciar (30s)</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal Editar / Crear Bloque -->
   <div class="modal-backdrop" id="blockModal">
     <div class="modal">
@@ -336,10 +371,6 @@
             <option value="normal">Normal</option>
             <option value="alta">Alta (Medicamento / Alarma)</option>
           </select>
-        </label>
-        <label style="display:flex; align-items:center; gap:8px; cursor:pointer; color:var(--text);">
-          <input type="checkbox" id="blockOpenClockOnSave" checked style="width:auto;" />
-          Abrir alarma en el Reloj de Android al guardar
         </label>
         <div class="toolbar" style="justify-content:flex-end;">
           <button type="button" id="closeBlockModal">Cancelar</button>
@@ -372,6 +403,8 @@
 
   <script>
     const STORAGE_KEY = 'mi_rutina_configurable_v1';
+    const MIN_SILENCE_SEC = 30;
+    const MAX_RING_SEC = 120;
 
     const DEFAULT_DATA = {
       title: 'Mi Rutina Diaria',
@@ -399,6 +432,8 @@
 
     let state = loadState();
     const alertedKeys = new Set();
+    let audioCtx = null;
+    let activeAlarm = null; // { blockId, startedAt, beepTimer, uiTimer, reason }
 
     function todayKey() {
       const d = new Date();
@@ -430,7 +465,49 @@
       el.textContent = msg;
       el.classList.add('show');
       clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => el.classList.remove('show'), 2600);
+      showToast._t = setTimeout(() => el.classList.remove('show'), 2800);
+    }
+
+    function ensureAudioCtx() {
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      } catch {
+        return null;
+      }
+    }
+
+    function playBeepPair(high = false) {
+      const ctx = ensureAudioCtx();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const notes = high ? [0, 0.22, 0.44] : [0, 0.26];
+      notes.forEach((offset, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.value = high ? (i === 2 ? 1046 : 880) : 740;
+        gain.gain.setValueAtTime(0.001, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.18, now + offset + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.16);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.17);
+      });
+    }
+
+    function vibrateAlert(high = false) {
+      try {
+        if ('vibrate' in navigator) {
+          navigator.vibrate(high ? [600, 250, 600, 250, 800] : [400, 200, 400]);
+        }
+      } catch {}
     }
 
     function buildAlarmIntentUrl(startTime, label) {
@@ -449,43 +526,90 @@
       window.location.href = buildAlarmIntentUrl(startTime, label);
     }
 
-    function addMinutesToHHMM(hhmm, deltaMin) {
-      const [h, m] = hhmm.split(':').map(Number);
-      const total = (((h * 60 + m + deltaMin) % 1440) + 1440) % 1440;
-      return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+    function stopActiveAlarm(showMsg = false) {
+      if (!activeAlarm) return;
+      clearInterval(activeAlarm.beepTimer);
+      clearInterval(activeAlarm.uiTimer);
+      activeAlarm = null;
+      try { navigator.vibrate?.(0); } catch {}
+      document.getElementById('alarmModal').classList.remove('open');
+      render();
+      if (showMsg) showToast('Alarma silenciada (el bloque sigue pendiente hasta marcar Hecho)');
     }
 
-    function playBeep(high = false) {
-      try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.value = high ? 880 : 660;
-        gain.gain.value = 0.14;
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        setTimeout(() => { osc.stop(); ctx.close(); }, high ? 500 : 280);
-      } catch {}
+    function startPersistentAlarm(block, reason = 'Hora programada') {
+      stopActiveAlarm(false);
+      ensureAudioCtx();
+
+      const startedAt = Date.now();
+      const isHigh = block.priority === 'alta';
+
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try {
+          new Notification(`${block.start} · ${block.title}`, {
+            body: `${reason} — Plan B: ${block.planB || 'Ajustar según campo'}`,
+            requireInteraction: true
+          });
+        } catch {}
+      }
+
+      const firePulse = () => {
+        playBeepPair(isHigh);
+        vibrateAlert(isHigh);
+      };
+
+      firePulse();
+      const beepTimer = setInterval(firePulse, isHigh ? 1400 : 1800);
+
+      const modal = document.getElementById('alarmModal');
+      const muteBtn = document.getElementById('alarmMuteBtn');
+      const timerEl = document.getElementById('alarmTimer');
+
+      document.getElementById('alarmTitle').textContent = `${block.title} ${isHigh ? '🔔' : ''}`;
+      document.getElementById('alarmMeta').textContent = `${block.start} – ${block.end} · ${reason}`;
+      document.getElementById('alarmPlanB').textContent = block.planB ? `Plan B: ${block.planB}` : '';
+      muteBtn.disabled = true;
+      muteBtn.textContent = `Silenciar (${MIN_SILENCE_SEC}s)`;
+      modal.classList.add('open');
+
+      const updateAlarmUi = () => {
+        const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+        const remainingSilence = Math.max(0, MIN_SILENCE_SEC - elapsed);
+        const remainingMax = Math.max(0, MAX_RING_SEC - elapsed);
+
+        if (remainingSilence > 0) {
+          muteBtn.disabled = true;
+          muteBtn.textContent = `Silenciar (${remainingSilence}s)`;
+        } else {
+          muteBtn.disabled = false;
+          muteBtn.textContent = 'Silenciar alarma';
+        }
+
+        timerEl.textContent = `Sonando: ${elapsed}s · Silencio libre en: ${remainingSilence}s · Corte: ${remainingMax}s`;
+
+        if (elapsed >= MAX_RING_SEC) {
+          stopActiveAlarm(false);
+          showToast(`Alarma detenida tras ${MAX_RING_SEC}s (sigue pendiente hasta marcar Hecho)`);
+        }
+      };
+
+      updateAlarmUi();
+      const uiTimer = setInterval(updateAlarmUi, 500);
+
+      activeAlarm = { blockId: block.id, startedAt, beepTimer, uiTimer, reason };
+      render();
     }
 
     async function requestAlerts() {
-      playBeep(true);
+      ensureAudioCtx();
+      playBeepPair(true);
+      vibrateAlert(false);
       if ('Notification' in window && Notification.permission === 'default') {
         const res = await Notification.requestPermission();
         showToast(res === 'granted' ? 'Alertas activadas' : 'Sonido activo (notificaciones bloqueadas)');
       } else {
         showToast('Sonido de prueba reproducido');
       }
-    }
-
-    function triggerAlert(block, reason = 'Toca iniciar') {
-      playBeep(block.priority === 'alta');
-      if ('Notification' in window && Notification.permission === 'granted') {
-        new Notification(`${block.start} · ${block.title}`, { body: `${reason} — Plan B: ${block.planB || 'Ajustar según campo'}` });
-      }
-      showToast(`Alerta: ${block.title} (${reason})`);
     }
 
     function toMin(hhmm) {
@@ -510,6 +634,7 @@
         const startM = toMin(b.start);
         const endM = toMin(b.end);
         const isActive = nowMin >= startM && nowMin <= endM;
+        const isRinging = activeAlarm?.blockId === b.id;
         if (isActive && !currentOrNext) currentOrNext = b;
         if (!currentOrNext && startM > nowMin && b.status === 'pending') currentOrNext = b;
 
@@ -520,10 +645,10 @@
           snoozed: ['Pospuesto', 'b-snoozed'],
           planb: ['Plan B (Campo)', 'b-planb']
         };
-        const [label, cls] = badgeMap[b.status] || badgeMap.pending;
+        const [label, cls] = isRinging ? ['Sonando', 'b-ringing'] : (badgeMap[b.status] || badgeMap.pending);
 
         const card = document.createElement('article');
-        card.className = `block ${isActive ? 'active' : ''} ${b.status}`;
+        card.className = `block ${isActive ? 'active' : ''} ${isRinging ? 'ringing' : ''} ${b.status}`;
         card.innerHTML = `
           <div class="block-head">
             <div>
@@ -584,17 +709,47 @@
           const key = `${dayK}-${b.id}-${hhmm}`;
           if (!alertedKeys.has(key)) {
             alertedKeys.add(key);
-            triggerAlert(b, 'Hora programada');
+            startPersistentAlarm(b, 'Hora programada');
           }
         }
         if (b.snoozeUntil && now.getTime() >= b.snoozeUntil && b.status === 'snoozed') {
           b.snoozeUntil = null;
           b.status = 'pending';
           saveState();
-          triggerAlert(b, 'Fin de posposición');
           render();
+          startPersistentAlarm(b, 'Fin de posposición');
         }
       });
+    }
+
+    function applyBlockAction(act, block) {
+      if (!block) return;
+      if (act === 'done') {
+        block.status = 'done';
+        block.snoozeUntil = null;
+        if (activeAlarm?.blockId === block.id) stopActiveAlarm(false);
+      } else if (act === 'planb') {
+        block.status = 'planb';
+        block.snoozeUntil = null;
+        if (activeAlarm?.blockId === block.id) stopActiveAlarm(false);
+      } else if (act === 'snooze10' || act === 'snooze15') {
+        const mins = act === 'snooze10' ? 10 : 15;
+        block.status = 'snoozed';
+        block.snoozeUntil = Date.now() + mins * 60000;
+        if (activeAlarm?.blockId === block.id) stopActiveAlarm(false);
+        showToast(`Pospuesto ${mins} min`);
+      } else if (act === 'clock') {
+        openBlockInClock(block.start, block.title);
+        return;
+      } else if (act === 'edit') {
+        openBlockModal(block);
+        return;
+      } else if (act === 'del') {
+        if (activeAlarm?.blockId === block.id) stopActiveAlarm(false);
+        state.blocks = state.blocks.filter(b => b.id !== block.id);
+      }
+      saveState();
+      render();
     }
 
     document.getElementById('blocksList').addEventListener('click', e => {
@@ -602,30 +757,25 @@
       if (!btn) return;
       const { act, id } = btn.dataset;
       const block = state.blocks.find(b => b.id === id);
-      if (!block) return;
-
-      if (act === 'done') { block.status = 'done'; block.snoozeUntil = null; }
-      if (act === 'planb') { block.status = 'planb'; block.snoozeUntil = null; }
-      if (act === 'clock') { openBlockInClock(block.start, block.title); return; }
-      if (act === 'snooze10' || act === 'snooze15') {
-        const mins = act === 'snooze10' ? 10 : 15;
-        block.status = 'snoozed';
-        block.snoozeUntil = Date.now() + mins * 60000;
-        const shiftedStart = addMinutesToHHMM(block.start, mins);
-        showToast(`Pospuesto ${mins} min`);
-        saveState();
-        render();
-        if (confirm(`¿Abrir alarma pospuesta (${shiftedStart}) en el Reloj?`)) {
-          openBlockInClock(shiftedStart, block.title);
-        }
-        return;
-      }
-      if (act === 'edit') { openBlockModal(block); return; }
-      if (act === 'del') { state.blocks = state.blocks.filter(b => b.id !== id); }
-
-      saveState();
-      render();
+      applyBlockAction(act, block);
     });
+
+    document.getElementById('alarmDoneBtn').onclick = () => {
+      if (!activeAlarm) return;
+      const block = state.blocks.find(b => b.id === activeAlarm.blockId);
+      applyBlockAction('done', block);
+      showToast('Marcado como Hecho');
+    };
+
+    document.getElementById('alarmSnooze10Btn').onclick = () => {
+      if (!activeAlarm) return;
+      const block = state.blocks.find(b => b.id === activeAlarm.blockId);
+      applyBlockAction('snooze10', block);
+    };
+
+    document.getElementById('alarmMuteBtn').onclick = () => {
+      stopActiveAlarm(true);
+    };
 
     const blockModal = document.getElementById('blockModal');
     function openBlockModal(block = null) {
@@ -637,7 +787,6 @@
       document.getElementById('blockDesc').value = block ? (block.desc || '') : '';
       document.getElementById('blockPlanB').value = block ? (block.planB || '') : '';
       document.getElementById('blockPriority').value = block ? (block.priority || 'normal') : 'normal';
-      document.getElementById('blockOpenClockOnSave').checked = !block;
       blockModal.classList.add('open');
     }
 
@@ -647,7 +796,6 @@
     document.getElementById('blockForm').onsubmit = e => {
       e.preventDefault();
       const id = document.getElementById('blockId').value;
-      const openClock = document.getElementById('blockOpenClockOnSave').checked;
       const payload = {
         id: id || 'b_' + Date.now(),
         start: document.getElementById('blockStart').value,
@@ -669,35 +817,6 @@
       blockModal.classList.remove('open');
       render();
       showToast('Bloque guardado');
-      if (openClock) {
-        setTimeout(() => openBlockInClock(payload.start, payload.title), 180);
-      }
-    };
-
-    document.getElementById('btnOpenAllAlarms').onclick = () => {
-      const sorted = [...state.blocks].sort((a, b) => toMin(a.start) - toMin(b.start));
-      if (!sorted.length) {
-        showToast('No hay bloques para abrir');
-        return;
-      }
-      let idx = 0;
-      const launchNext = () => {
-        if (idx >= sorted.length) {
-          showToast('Listo: recorriste todas las alarmas');
-          return;
-        }
-        const b = sorted[idx];
-        openBlockInClock(b.start, b.title);
-        idx += 1;
-        if (idx < sorted.length) {
-          setTimeout(() => {
-            if (confirm(`Siguiente alarma (${idx + 1}/${sorted.length}): ${sorted[idx].start} · ${sorted[idx].title}. ¿Abrir?`)) {
-              launchNext();
-            }
-          }, 450);
-        }
-      };
-      launchNext();
     };
 
     const configModal = document.getElementById('configModal');
@@ -737,6 +856,7 @@
     };
 
     document.getElementById('btnResetDay').onclick = () => {
+      stopActiveAlarm(false);
       state.blocks = state.blocks.map(b => ({ ...b, status: 'pending', snoozeUntil: null }));
       state.lastResetDate = todayKey();
       saveState();
@@ -745,6 +865,7 @@
     };
 
     document.getElementById('btnRestoreDefault').onclick = () => {
+      stopActiveAlarm(false);
       state = structuredClone(DEFAULT_DATA);
       saveState();
       render();
@@ -752,6 +873,10 @@
     };
 
     document.getElementById('btnNotify').onclick = requestAlerts;
+
+    document.addEventListener('pointerdown', () => {
+      ensureAudioCtx();
+    }, { passive: true });
 
     render();
     tick();
@@ -779,5 +904,3 @@
   </script>
 </body>
 </html>
-
-    
