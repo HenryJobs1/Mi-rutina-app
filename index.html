@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#090d16" />
+  <link rel="manifest" href="/manifest.json" />
   <title>Mi Rutina Configurable</title>
   <style>
     :root {
@@ -687,6 +688,27 @@
     render();
     tick();
     setInterval(tick, 1000);
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      });
+    }
+
+    window.solicitarPermisoNotificaciones = async function () {
+      if (!('Notification' in window)) return 'unsupported';
+      if (Notification.permission === 'granted') return 'granted';
+      return await Notification.requestPermission();
+    };
+
+    document.addEventListener('click', (event) => {
+      const btn = event.target.closest('button');
+      if (!btn) return;
+      if (/alertas|sonido/i.test(btn.textContent || '')) {
+        window.solicitarPermisoNotificaciones();
+      }
+    });
   </script>
 </body>
 </html>
+
