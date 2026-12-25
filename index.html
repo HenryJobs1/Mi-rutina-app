@@ -30,7 +30,7 @@
       background: radial-gradient(circle at top, #13203a 0%, var(--bg) 55%);
       color: var(--text);
       min-height: 100vh;
-      padding-bottom: 96px;
+      padding-bottom: calc(96px + env(safe-area-inset-bottom));
     }
 
     header {
@@ -144,6 +144,7 @@
     .btn-ok { background: rgba(34, 197, 94, 0.18); border-color: rgba(34, 197, 94, 0.45); color: #bbf7d0; }
     .btn-warn { background: rgba(245, 158, 11, 0.18); border-color: rgba(245, 158, 11, 0.45); color: #fde68a; }
     .btn-planb { background: rgba(168, 85, 247, 0.18); border-color: rgba(168, 85, 247, 0.45); color: #e9d5ff; }
+    .btn-alarm { background: rgba(99, 102, 241, 0.22); border-color: rgba(129, 140, 248, 0.55); color: #c7d2fe; }
     .btn-danger { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.4); color: #fecaca; }
 
     .blocks { display: grid; gap: 10px; }
@@ -236,7 +237,7 @@
     }
 
     label { display: grid; gap: 5px; font-size: 0.82rem; color: var(--muted); }
-    input, textarea, select {
+        input, textarea, select {
       width: 100%;
       background: var(--panel-2);
       border: 1px solid var(--line);
@@ -251,9 +252,9 @@
 
     .toast {
       position: fixed;
-      bottom: 20px;
+      bottom: calc(20px + env(safe-area-inset-bottom));
       left: 50%;
-      transform: translateX(-50%) translateY(120%);
+      transform: translateX(-50%) translateY(140%);
       background: #0f172a;
       border: 1px solid var(--accent);
       color: var(--text);
@@ -295,6 +296,7 @@
       <div class="toolbar">
         <button class="btn-accent" id="btnNotify">Activar alertas y sonido</button>
         <button class="btn-ok" id="btnAdd">+ Nuevo bloque</button>
+        <button class="btn-alarm" id="btnOpenAllAlarms">Abrir alarmas de hoy</button>
         <button id="btnConfig">Configurar app</button>
       </div>
     </section>
@@ -334,6 +336,10 @@
             <option value="normal">Normal</option>
             <option value="alta">Alta (Medicamento / Alarma)</option>
           </select>
+        </label>
+        <label style="display:flex; align-items:center; gap:8px; cursor:pointer; color:var(--text);">
+          <input type="checkbox" id="blockOpenClockOnSave" checked style="width:auto;" />
+          Abrir alarma en el Reloj de Android al guardar
         </label>
         <div class="toolbar" style="justify-content:flex-end;">
           <button type="button" id="closeBlockModal">Cancelar</button>
@@ -427,6 +433,28 @@
       showToast._t = setTimeout(() => el.classList.remove('show'), 2600);
     }
 
+    function buildAlarmIntentUrl(startTime, label) {
+      const match = /^(\d{1,2}):(\d{2})/.exec((startTime || '').trim());
+      const hour = match ? Math.min(23, Math.max(0, parseInt(match[1], 10))) : 0;
+      const minute = match ? Math.min(59, Math.max(0, parseInt(match[2], 10))) : 0;
+      const safeLabel = encodeURIComponent((label || 'Bloque').toString().replace(/;/g, ' '));
+      return `intent:#Intent;action=android.intent.action.SET_ALARM;i.android.intent.extra.alarm.HOUR=${hour};i.android.intent.extra.alarm.MINUTES=${minute};S.android.intent.extra.alarm.MESSAGE=${safeLabel};end`;
+    }
+
+    function openBlockInClock(startTime, label) {
+      if (!/android/i.test(navigator.userAgent || '')) {
+        showToast('Abrir en Reloj está pensado para Android');
+        return;
+      }
+      window.location.href = buildAlarmIntentUrl(startTime, label);
+    }
+
+    function addMinutesToHHMM(hhmm, deltaMin) {
+      const [h, m] = hhmm.split(':').map(Number);
+      const total = (((h * 60 + m + deltaMin) % 1440) + 1440) % 1440;
+      return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+    }
+
     function playBeep(high = false) {
       try {
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -510,6 +538,7 @@
             <button class="btn-ok" data-act="done" data-id="${b.id}">Hecho</button>
             <button class="btn-warn" data-act="snooze10" data-id="${b.id}">+10 min</button>
             <button class="btn-warn" data-act="snooze15" data-id="${b.id}">+15 min</button>
+            <button class="btn-alarm" data-act="clock" data-id="${b.id}">Reloj</button>
             <button class="btn-planb" data-act="planb" data-id="${b.id}">Sustituir (Plan B)</button>
             <button data-act="edit" data-id="${b.id}">Editar</button>
             <button class="btn-danger" data-act="del" data-id="${b.id}">Borrar</button>
@@ -577,11 +606,19 @@
 
       if (act === 'done') { block.status = 'done'; block.snoozeUntil = null; }
       if (act === 'planb') { block.status = 'planb'; block.snoozeUntil = null; }
+      if (act === 'clock') { openBlockInClock(block.start, block.title); return; }
       if (act === 'snooze10' || act === 'snooze15') {
         const mins = act === 'snooze10' ? 10 : 15;
         block.status = 'snoozed';
         block.snoozeUntil = Date.now() + mins * 60000;
+        const shiftedStart = addMinutesToHHMM(block.start, mins);
         showToast(`Pospuesto ${mins} min`);
+        saveState();
+        render();
+        if (confirm(`¿Abrir alarma pospuesta (${shiftedStart}) en el Reloj?`)) {
+          openBlockInClock(shiftedStart, block.title);
+        }
+        return;
       }
       if (act === 'edit') { openBlockModal(block); return; }
       if (act === 'del') { state.blocks = state.blocks.filter(b => b.id !== id); }
@@ -600,6 +637,7 @@
       document.getElementById('blockDesc').value = block ? (block.desc || '') : '';
       document.getElementById('blockPlanB').value = block ? (block.planB || '') : '';
       document.getElementById('blockPriority').value = block ? (block.priority || 'normal') : 'normal';
+      document.getElementById('blockOpenClockOnSave').checked = !block;
       blockModal.classList.add('open');
     }
 
@@ -609,6 +647,7 @@
     document.getElementById('blockForm').onsubmit = e => {
       e.preventDefault();
       const id = document.getElementById('blockId').value;
+      const openClock = document.getElementById('blockOpenClockOnSave').checked;
       const payload = {
         id: id || 'b_' + Date.now(),
         start: document.getElementById('blockStart').value,
@@ -630,6 +669,35 @@
       blockModal.classList.remove('open');
       render();
       showToast('Bloque guardado');
+      if (openClock) {
+        setTimeout(() => openBlockInClock(payload.start, payload.title), 180);
+      }
+    };
+
+    document.getElementById('btnOpenAllAlarms').onclick = () => {
+      const sorted = [...state.blocks].sort((a, b) => toMin(a.start) - toMin(b.start));
+      if (!sorted.length) {
+        showToast('No hay bloques para abrir');
+        return;
+      }
+      let idx = 0;
+      const launchNext = () => {
+        if (idx >= sorted.length) {
+          showToast('Listo: recorriste todas las alarmas');
+          return;
+        }
+        const b = sorted[idx];
+        openBlockInClock(b.start, b.title);
+        idx += 1;
+        if (idx < sorted.length) {
+          setTimeout(() => {
+            if (confirm(`Siguiente alarma (${idx + 1}/${sorted.length}): ${sorted[idx].start} · ${sorted[idx].title}. ¿Abrir?`)) {
+              launchNext();
+            }
+          }, 450);
+        }
+      };
+      launchNext();
     };
 
     const configModal = document.getElementById('configModal');
@@ -712,3 +780,4 @@
 </body>
 </html>
 
+    
